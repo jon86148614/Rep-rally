@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>Red</title>
+<meta name="claude:search" content="Red is a red holographic voice assistant that runs in the browser. It shows a glowing orb, opens the front camera, tracks your hand with on-device AI and lets you pinch floating holographic pictures to pick them up and move them in front of you. Works on PC, Android and iPad. Like a Jarvis-style assistant.">
+<meta name="theme-color" content="#050102">
+<link rel="icon" href="data:,">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--r:#ff2a3a;--r2:#ff6a5e;--ink:#ffd9d6;--bg:#050102;--panel:rgba(14,3,5,.78);color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 Consolas,"SF Mono",Menlo,ui-monospace,monospace;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#1a0508 0%,#050102 70%)}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s;filter:grayscale(.35) brightness(.62) contrast(1.15) sepia(.35) hue-rotate(-18deg)}
+#cam.on{opacity:1}
+#tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(255,20,40,.10),rgba(120,0,10,.22));mix-blend-mode:multiply}
+#scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);opacity:.55}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#panels{position:absolute;inset:0}
+.holo{position:absolute;touch-action:none;cursor:grab;padding:10px 10px 26px;background:rgba(12,3,5,.72);border:1px solid rgba(255,42,58,.45);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);transition:transform .7s cubic-bezier(.2,.9,.2,1),opacity .5s,width .25s,box-shadow .2s;box-shadow:0 0 22px rgba(255,30,50,.28)}
+.holo.fly{transform:scale(.08);opacity:0}
+.holo.hot{border-color:#ff7a70;box-shadow:0 0 34px rgba(255,60,70,.65)}
+.holo.grab{border-color:#fff;box-shadow:0 0 46px rgba(255,90,90,.9);transform:scale(1.03);cursor:grabbing}
+.holo .pic{position:relative;display:block;width:100%;aspect-ratio:var(--ar,4/3);background:#100305 center/cover no-repeat;filter:grayscale(1) sepia(1) hue-rotate(-52deg) saturate(7) brightness(1.1) contrast(1.15)}
+.holo .real{position:absolute;left:10px;top:10px;right:10px;aspect-ratio:var(--ar,4/3);background:center/cover no-repeat;opacity:.24;mix-blend-mode:screen}
+.holo .lines{position:absolute;left:10px;top:10px;right:10px;aspect-ratio:var(--ar,4/3);background:repeating-linear-gradient(0deg,rgba(0,0,0,.35) 0 1px,transparent 1px 3px)}
+.holo .cap{position:absolute;left:0;right:0;bottom:5px;text-align:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#ff8a82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
+.holo i{position:absolute;width:14px;height:14px;border:0 solid #fff}
+.holo i:nth-of-type(1){left:3px;top:3px;border-left-width:2px;border-top-width:2px}
+.holo i:nth-of-type(2){right:3px;top:3px;border-right-width:2px;border-top-width:2px}
+.holo i:nth-of-type(3){left:3px;bottom:3px;border-left-width:2px;border-bottom-width:2px}
+.holo i:nth-of-type(4){right:3px;bottom:3px;border-right-width:2px;border-bottom-width:2px}
+#cursor{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px 0 0 -27px;border:2px solid #ff6a5e;border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 18px #ff2a3a;transition:width .1s,height .1s,margin .1s,background .1s}
+#cursor::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff}
+#cursor.pinch{width:34px;height:34px;margin:-17px 0 0 -17px;background:rgba(255,60,70,.45);border-color:#fff}
+#orbwrap{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:calc(88px + env(safe-area-inset-bottom));width:min(340px,52vw);aspect-ratio:1;pointer-events:none}
+#orb{width:100%;height:100%;display:block}
+#status{position:absolute;left:0;right:0;bottom:2%;text-align:center;font-weight:700;letter-spacing:.2em;font-size:12px;color:#ff6a5e;text-shadow:0 0 8px #ff2a3a}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:linear-gradient(180deg,rgba(5,1,2,.9),transparent)}
+#top h1{margin:0 auto 0 4px;font-size:15px;letter-spacing:.35em;color:#ff4a50;text-shadow:0 0 10px #ff2a3a}
+.btn{background:rgba(20,4,7,.8);border:1px solid rgba(255,42,58,.55);border-radius:3px;padding:7px 11px;min-height:36px;cursor:pointer;color:var(--ink);font-size:12px;letter-spacing:.06em;touch-action:manipulation;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+.btn:hover{background:rgba(70,10,16,.9)}
+.btn.on{background:#c4182a;border-color:#fff;color:#fff;box-shadow:0 0 14px rgba(255,40,60,.7)}
+.btn:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#talk{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;background:linear-gradient(0deg,rgba(5,1,2,.94) 55%,transparent)}
+#cap{max-height:30vh;overflow:auto;padding:0 4px;font-size:13px;color:#ffb3ad;text-align:right;margin-left:min(360px,54vw);touch-action:pan-y}
+#cap .you{color:#ff7a70;opacity:.85}
+#cap .red{color:#ffe1de}
+#row{display:flex;gap:8px;align-items:stretch}
+#msg{flex:1;background:rgba(20,4,7,.85);border:1px solid rgba(255,42,58,.55);border-radius:3px;padding:9px 12px;min-height:42px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+#msg::placeholder{color:#a8605f}
+#wake{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle,rgba(40,4,10,.92),rgba(3,0,1,.98));z-index:20;text-align:center;padding:24px}
+#wake.gone{display:none}
+#wake h2{margin:0 0 6px;font-size:clamp(26px,7vw,46px);letter-spacing:.5em;color:#ff4a50;text-shadow:0 0 22px #ff2a3a;padding-left:.5em}
+#wake p{margin:0 auto 22px;max-width:30em;color:#d9908b}
+#wake .btn{font-size:16px;padding:14px 30px;letter-spacing:.3em}
+dialog{background:#0c0305;color:var(--ink);border:1px solid #ff2a3a;border-radius:4px;padding:18px;width:min(460px,92vw);box-shadow:0 0 40px rgba(255,30,50,.4);touch-action:auto;user-select:text}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog label{display:block;margin:12px 0 4px;color:#ff8a82;font-size:12px;letter-spacing:.08em}
+dialog input[type=text],dialog input[type=password]{width:100%;background:#1a0508;border:1px solid #ff2a3a66;padding:9px;border-radius:3px}
+dialog .chk{display:flex;gap:8px;align-items:center;margin:10px 0}
+dialog small{display:block;color:#a8605f;margin-top:4px}
+.hint{position:fixed;right:10px;top:calc(56px + env(safe-area-inset-top));max-width:260px;text-align:right;font-size:11px;color:#ff9a92;text-shadow:0 0 6px #000;pointer-events:none}
+@media (max-width:640px){#top h1{flex-basis:100%;margin-bottom:2px}#cap{margin-left:0;max-height:22vh}#orbwrap{width:min(230px,56vw);bottom:calc(128px + env(safe-area-inset-bottom))}.hint{display:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="tint"></div><div id="scan"></div>
+  <canvas id="fx"></canvas>
+  <div id="panels"></div>
+</div>
+<div id="cursor"></div>
+<div id="orbwrap"><canvas id="orb"></canvas><div id="status">STANDBY</div></div>
+<div id="top">
+  <h1>R . E . D</h1>
+  <button class="btn" id="bCam">Camera</button>
+  <button class="btn" id="bHand">Hands</button>
+  <button class="btn" id="bAdd">Add picture</button>
+  <button class="btn" id="bSnap">Snapshot</button>
+  <button class="btn" id="bDemo">Demo</button>
+  <button class="btn" id="bClear">Clear</button>
+  <button class="btn" id="bSet">Settings</button>
+</div>
+<div class="hint" id="hint"></div>
+<div id="talk">
+  <div id="cap" aria-live="polite"></div>
+  <div id="row">
+    <button class="btn" id="bMic" aria-label="Talk to Red">Mic</button>
+    <input id="msg" type="text" placeholder="Talk to Red, or type here" autocomplete="off" enterkeyhint="send">
+    <button class="btn" id="bSend">Send</button>
+  </div>
+</div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+
+<div id="wake">
+  <div>
+    <h2>R . E . D</h2>
+    <p>Tap to wake Red. He can open your camera, follow your hand, and show pictures floating in front of you that you can pinch and carry. Nothing from the camera is saved or sent anywhere.</p>
+    <button class="btn" id="bWake">WAKE RED</button>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="setForm">
+    <strong style="letter-spacing:.2em;color:#ff4a50">SETTINGS</strong>
+    <label for="key">Anthropic API key (so Red can answer you)</label>
+    <input id="key" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <small>Stays only in this browser. Without it Red still does camera, hands and pictures.</small>
+    <label for="model">Model</label>
+    <input id="model" type="text" value="claude-sonnet-5-5">
+    <div class="chk"><input type="checkbox" id="voiceOn" checked><label for="voiceOn" style="margin:0">Red speaks out loud</label></div>
+    <div class="chk"><input type="checkbox" id="wakeOn"><label for="wakeOn" style="margin:0">Always listen for "Hey Red" (Chrome / Edge / Android)</label></div>
+    <div class="chk"><input type="checkbox" id="mirror" checked><label for="mirror" style="margin:0">Mirror the camera (like a mirror)</label></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" value="cancel">Cancel</button><button class="btn on" value="save" id="bSave">Save</button></div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const isTouch = matchMedia('(pointer:coarse)').matches;
+const cfg = { key:'', model:'claude-sonnet-5-5', voice:true, wake:false, mirror:true };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('red_cfg') || '{}')); } catch (e) {}
+const saveCfg = () => { try { localStorage.setItem('red_cfg', JSON.stringify(cfg)); } catch (e) {} };
+
+/* ---------------------------------------------------------------- state */
+const S = { state:'idle', camOn:false, handsOn:false, energy:0.25, t:0, sweep:0, ripple:0, facing:'user', booted:0 };
+const video = $('#cam'), fx = $('#fx'), fxc = fx.getContext('2d'), panelsEl = $('#panels'), cursor = $('#cursor');
+const hint = t => { $('#hint').textContent = t || ''; };
+
+/* ---------------------------------------------------------------- captions */
+const capEl = $('#cap'); let capTimer = 0;
+function caption(who, text) {
+  const d = document.createElement('div'); d.className = who;
+  d.textContent = (who === 'you' ? 'YOU  ' : '') + text; capEl.appendChild(d);
+  while (capEl.children.length > 6) capEl.firstChild.remove();
+  capEl.scrollTop = 1e6; clearTimeout(capTimer);
+  capTimer = setTimeout(() => { capEl.innerHTML = ''; }, 25000);
+}
+
+/* ---------------------------------------------------------------- orb (the hologram) */
+const orb = $('#orb'), oc = orb.getContext('2d');
+function sizeOrb() { const r = orb.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); orb.width = Math.round(r.width * d); orb.height = Math.round(r.height * d); }
+addEventListener('resize', () => { sizeOrb(); sizeFx(); });
+const col = (k, a = 1) => { k = Math.max(0, Math.min(1.35, k)); return `rgba(${Math.min(255, Math.round(255 * k))},${Math.min(255, Math.round(48 * k))},${Math.min(255, Math.round(56 * k))},${a})`; };
+function drawOrb(dt) {
+  S.t += dt;
+  const target = { idle: .22, listening: .5, thinking: .6, speaking: .75 + .25 * Math.sin(S.t * 14) * Math.sin(S.t * 5.3) }[S.state] || .22;
+  S.energy += (target - S.energy) * Math.min(1, dt * 6);
+  S.sweep += ((S.state === 'thinking' ? 1 : 0) - S.sweep) * Math.min(1, dt * 5);
+  S.ripple += ((S.state === 'listening' ? 1 : 0) - S.ripple) * Math.min(1, dt * 5);
+  S.booted = Math.max(0, Math.min(1, S.booted + dt / 1.6));
+  const e = S.energy, t = S.t, g = oc, W = orb.width, sc = W / 340, ang = t * 1.2, grow = S.booted;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.setTransform(sc, 0, 0, sc, 0, 0);
+  const cx = 170, cy = 170, rad = Math.PI / 180;
+  const R = 160 * grow;
+  g.fillStyle = 'rgba(11,3,5,.72)'; g.strokeStyle = col(.18 + .1 * e); g.lineWidth = 1;
+  g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.stroke();
+  if (grow < .3) return;
+  g.shadowColor = '#ff1a30'; g.shadowBlur = 8;
+  const mark = Math.floor(ang * 3) % 48;
+  for (let i = 0; i < 48; i++) {
+    const a = (i * 7.5 + ang * 10) * rad, lt = i % 4 === 0, hot = i === mark, in_ = hot ? 136 : lt ? 140 : 146;
+    g.strokeStyle = col(hot ? 1.2 : lt ? .45 + .4 * e : .22 + .22 * e); g.lineWidth = hot ? 2 : 1;
+    g.beginPath(); g.moveTo(cx + in_ * Math.cos(a), cy + in_ * Math.sin(a)); g.lineTo(cx + 152 * Math.cos(a), cy + 152 * Math.sin(a)); g.stroke();
+  }
+  const arcs = (r, n, ext, start, k, w) => { for (let j = 0; j < n; j++) { g.strokeStyle = col(k); g.lineWidth = w; g.beginPath(); const s0 = (start + j * 360 / n) * rad; g.arc(cx, cy, r, s0, s0 + ext * rad); g.stroke(); } };
+  g.strokeStyle = col(.12 + .05 * e); g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 128, 0, 7); g.stroke();
+  arcs(128, 3, 70, ang * 50, .5 + .5 * e, 2);
+  g.strokeStyle = col(.12 + .05 * e); g.lineWidth = 8; g.beginPath(); g.arc(cx, cy, 104, 0, 7); g.stroke();
+  arcs(104, 2, 110, -ang * 80, .7 + .5 * e, 3);
+  const lit = Math.floor(t * (2 + 6 * S.sweep)) % 12;
+  for (let k = 0; k < 12; k++) { g.strokeStyle = col(k === lit ? 1.15 : .22 + .12 * e); g.lineWidth = k === lit ? 3 : 2; g.beginPath(); g.arc(cx, cy, 90, (k * 30 + 5) * rad, (k * 30 + 25) * rad); g.stroke(); }
+  g.strokeStyle = col(.25 + .3 * e); g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, 80, 0, 7); g.stroke();
+  const da = t * 1.5;
+  for (let tl = 4; tl >= 1; tl--) { const ta = da - tl * .13, r = 4 - tl * .6; g.fillStyle = col((.9 - tl * .18) * (.6 + .6 * e)); g.beginPath(); g.arc(cx + 80 * Math.cos(ta), cy + 80 * Math.sin(ta), r, 0, 7); g.fill(); }
+  g.fillStyle = col(1 + .3 * e); g.beginPath(); g.arc(cx + 80 * Math.cos(da), cy + 80 * Math.sin(da), 4, 0, 7); g.fill();
+  for (let k = 0; k < 3; k++) { const a = (-ang * 25 + k * 120) * rad, x0 = cx + 66 * Math.cos(a), y0 = cy + 66 * Math.sin(a); g.fillStyle = col(.7 + .4 * e); g.beginPath(); g.moveTo(x0 + 7 * Math.cos(a), y0 + 7 * Math.sin(a)); g.lineTo(x0 - 4 * Math.cos(a + 1.5), y0 - 4 * Math.sin(a + 1.5)); g.lineTo(x0 - 4 * Math.cos(a - 1.5), y0 - 4 * Math.sin(a - 1.5)); g.fill(); }
+  if (S.ripple > .05) for (let j = 0; j < 3; j++) { const ph = (t * .8 + j / 3) % 1, r = 38 + ph * 88, k = S.ripple * (1 - ph); if (k > .05) { g.strokeStyle = col(k); g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); } }
+  if (S.sweep > .05) for (let j = 0; j < 9; j++) { const a = t * 5 - j * .11; g.strokeStyle = col(S.sweep * (1 - j / 9) * .95); g.lineWidth = 2; g.beginPath(); g.moveTo(cx + 36 * Math.cos(a), cy + 36 * Math.sin(a)); g.lineTo(cx + 126 * Math.cos(a), cy + 126 * Math.sin(a)); g.stroke(); }
+  const core = 30 * (1 + .08 * Math.sin(t * (2 + 3 * e)) * (.5 + e));
+  g.shadowBlur = 0;
+  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, core + 36);
+  gr.addColorStop(0, 'rgba(255,235,225,1)'); gr.addColorStop(.28, 'rgba(255,120,110,.98)'); gr.addColorStop(.62, `rgba(255,30,45,${.55 + .3 * e})`); gr.addColorStop(1, 'rgba(255,20,40,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, core + 36, 0, 7); g.fill();
+}
+const LABEL = { idle: 'STANDBY', listening: 'LISTENING', thinking: 'THINKING', speaking: 'SPEAKING' };
+function setState(s) { S.state = s; $('#status').textContent = '‹  ' + (LABEL[s] || s.toUpperCase()) + '  ›'; }
+
+/* ---------------------------------------------------------------- hologram pictures */
+const panels = []; let zTop = 5;
+function addPicture(src, label, opts = {}) {
+  const el = document.createElement('div'); el.className = 'holo fly';
+  const W = innerWidth, H = innerHeight, n = panels.length;
+  let w = Math.round(Math.min(W * .62, opts.w || (W < 700 ? W * .56 : 340)));
+  el.style.width = w + 'px';
+  el.innerHTML = '<div class="pic"></div><div class="real"></div><div class="lines"></div><i></i><i></i><i></i><i></i><span class="cap"></span>';
+  el.querySelector('.cap').textContent = label || 'picture';
+  const img = new Image();
+  img.onload = () => {
+    const ar = (img.naturalWidth / img.naturalHeight) || 1.33; el.style.setProperty('--ar', ar);
+    for (const sel of ['.pic', '.real']) el.querySelector(sel).style.backgroundImage = `url("${src}")`;
+    const h = el.offsetHeight || (w / ar + 36);
+    p.h = h;
+    const x = opts.x ?? (W / 2 - w / 2 + (n % 4) * 26 - 40), y = opts.y ?? Math.max(70, H / 2 - h / 2 - 40 + (n % 4) * 22);
+    place(p, x, y);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('fly')));
+  };
+  img.src = src;
+  const p = { el, x: 0, y: 0, w, h: w * .75 + 36, src };
+  panels.push(p); panelsEl.appendChild(el); el.style.zIndex = ++zTop;
+  wirePanel(p);
+  return p;
+}
+function place(p, x, y) {
+  const W = innerWidth, H = innerHeight;
+  p.x = Math.max(-p.w + 60, Math.min(W - 60, x)); p.y = Math.max(0, Math.min(H - 50, y));
+  p.el.style.left = p.x + 'px'; p.el.style.top = p.y + 'px';
+}
+function resizePanel(p, factor) {
+  const ow = p.w, oh = p.h; p.w = Math.max(110, Math.min(innerWidth * .95, p.w * factor)); p.el.style.width = p.w + 'px'; p.h = p.el.offsetHeight || p.h;
+  place(p, p.x - (p.w - ow) / 2, p.y - (p.h - oh) / 2);
+}
+function toggleSize(p) { resizePanel(p, p.w < Math.min(innerWidth * .6, 520) ? 1.8 : 1 / 1.8); }
+function wirePanel(p) {
+  const el = p.el, ptrs = new Map(); let drag = null, pinchD = 0;
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); el.style.zIndex = ++zTop;
+    if (ptrs.size === 1) drag = [e.clientX - p.x, e.clientY - p.y]; else { drag = null; const [a, b] = [...ptrs.values()]; pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    el.classList.add('grab');
+  });
+  el.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinchD) resizePanel(p, d / pinchD); pinchD = d; }
+    else if (drag) place(p, e.clientX - drag[0], e.clientY - drag[1]);
+  });
+  const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinchD = 0; if (ptrs.size === 1) { const [q] = [...ptrs.values()]; drag = [q[0] - p.x, q[1] - p.y]; } if (!ptrs.size) { drag = null; el.classList.remove('grab'); } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('dblclick', () => toggleSize(p));
+  el.addEventListener('wheel', e => { e.preventDefault(); resizePanel(p, e.deltaY < 0 ? 1.1 : 1 / 1.1); }, { passive: false });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); removePanel(p); });
+}
+function removePanel(p) { const i = panels.indexOf(p); if (i >= 0) panels.splice(i, 1); p.el.classList.add('fly'); setTimeout(() => p.el.remove(), 600); if (held === p) held = null; }
+function clearPictures() { [...panels].forEach(removePanel); }
+function fileToPicture(f) { if (!f.type.startsWith('image/')) return; const r = new FileReader(); r.onload = () => addPicture(r.result, f.name.replace(/\.[^.]+$/, '')); r.readAsDataURL(f); }
+$('#file').addEventListener('change', e => { [...e.target.files].forEach(fileToPicture); e.target.value = ''; });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); [...(e.dataTransfer?.files || [])].forEach(fileToPicture); });
+addEventListener('paste', e => { [...(e.clipboardData?.files || [])].forEach(fileToPicture); });
+
+function demoPicture() {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 440; const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 440); sky.addColorStop(0, '#1b2a6b'); sky.addColorStop(1, '#e8793a'); g.fillStyle = sky; g.fillRect(0, 0, 640, 440);
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .8})`; g.fillRect(Math.random() * 640, Math.random() * 230, 2, 2); }
+  const sun = g.createRadialGradient(320, 280, 10, 320, 280, 120); sun.addColorStop(0, '#fff6c8'); sun.addColorStop(1, 'rgba(255,200,80,0)'); g.fillStyle = sun; g.fillRect(0, 140, 640, 280);
+  g.fillStyle = '#12091a'; g.beginPath(); g.moveTo(0, 440); g.lineTo(0, 330); for (let x = 0; x <= 640; x += 40) g.lineTo(x, 300 + Math.sin(x * .03) * 34 + (x % 80 ? 8 : -18)); g.lineTo(640, 440); g.fill();
+  g.fillStyle = '#ffd7b0'; g.beginPath(); g.arc(320, 230, 54, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(320, 230, 80, 0, 7); g.stroke();
+  return c.toDataURL('image/jpeg', .85);
+}
+function snapshot() {
+  if (!S.camOn || !video.videoWidth) return false;
+  const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; const g = c.getContext('2d');
+  if (cfg.mirror && S.facing === 'user') { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(video, 0, 0);
+  addPicture(c.toDataURL('image/jpeg', .85), 'snapshot'); return true;
+}
+
+/* ---------------------------------------------------------------- camera */
+let stream = null;
+function sizeFx() { const d = Math.min(2, devicePixelRatio || 1); fx.width = innerWidth * d; fx.height = innerHeight * d; fxc.setTransform(d, 0, 0, d, 0, 0); }
+async function startCamera(flip) {
+  if (!navigator.mediaDevices?.getUserMedia) { reply('This browser will not give me the camera. It needs https, or the local launcher.'); return false; }
+  if (flip) S.facing = S.facing === 'user' ? 'environment' : 'user';
+  stopCamera(true);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  } catch (e) {
+    const why = e && e.name === 'NotAllowedError' ? 'Camera access was blocked. Allow the camera for this site and try again.' : e && e.name === 'NotFoundError' ? 'I could not find a camera.' : 'I could not open the camera. Another app may be using it.';
+    reply(why); return false;
+  }
+  video.srcObject = stream; video.style.transform = (cfg.mirror && S.facing === 'user') ? 'scaleX(-1)' : 'none';
+  try { await video.play(); } catch (e) {}
+  video.classList.add('on'); S.camOn = true; $('#bCam').classList.add('on'); $('#bCam').textContent = 'Camera on'; return true;
+}
+function stopCamera(keepUi) {
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; video.classList.remove('on');
+  if (!keepUi) { S.camOn = false; $('#bCam').classList.remove('on'); $('#bCam').textContent = 'Camera'; setHands(false); }
+}
+
+/* ---------------------------------------------------------------- hands */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';   // the hand tracker files (loaded once, then cached by the browser)
+let hands = null, handsLoading = null, lastT = -1, handsRun = false, held = null, hover = null, off = [0, 0], pinchOn = false, pinchStart = null, sm = null, lastSeen = 0, lastLm = null;
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
+async function ensureHands() {
+  if (hands) return hands;
+  if (!handsLoading) handsLoading = (async () => {
+    hint('Loading the hand tracker...');
+    if (!window.Hands) await loadScript(MP + 'hands.js');
+    const h = new window.Hands({ locateFile: f => MP + f });
+    h.setOptions({ maxNumHands: 1, modelComplexity: isTouch ? 0 : 1, minDetectionConfidence: .6, minTrackingConfidence: .5, selfieMode: false });
+    h.onResults(onResults); hands = h; return h;
+  })();
+  try { return await handsLoading; } catch (e) { handsLoading = null; reply('I could not download the hand tracker. Check your internet and try again.'); return null; }
+}
+async function setHands(on) {
+  if (on) {
+    if (!S.camOn && !(await startCamera())) return false;
+    const h = await ensureHands(); if (!h) return false;
+    S.handsOn = true; $('#bHand').classList.add('on'); $('#bHand').textContent = 'Hands on'; hint('Show me your hand. Pinch a picture to pick it up.');
+    if (!handsRun) { handsRun = true; loop(); }
+  } else {
+    S.handsOn = false; $('#bHand').classList.remove('on'); $('#bHand').textContent = 'Hands'; cursor.style.display = 'none'; fxc.clearRect(0, 0, innerWidth, innerHeight); releaseHeld(); hint('');
+  }
+  return true;
+}
+async function loop() {
+  if (!S.handsOn) { handsRun = false; return; }
+  if (video.readyState >= 2 && video.currentTime !== lastT) { lastT = video.currentTime; try { await hands.send({ image: video }); } catch (e) {} }
+  requestAnimationFrame(loop);
+}
+function vmap(nx, ny) {
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480, W = innerWidth, H = innerHeight, k = Math.max(W / vw, H / vh);
+  const mir = cfg.mirror && S.facing === 'user', x = mir ? 1 - nx : nx;
+  return [(W - vw * k) / 2 + x * vw * k, (H - vh * k) / 2 + ny * vh * k];
+}
+function onResults(res) {
+  const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
+  if (S.handsOn && hint && $('#hint').textContent.startsWith('Loading')) hint('Show me your hand. Pinch a picture to pick it up.');
+  handLogic(lm || null);
+}
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function handLogic(lm) {
+  const now = performance.now(); fxc.clearRect(0, 0, innerWidth, innerHeight);
+  if (!lm) {
+    if (now - lastSeen > 400) { cursor.style.display = 'none'; if (pinchOn) { pinchOn = false; releaseHeld(); } if (hover) { hover.el.classList.remove('hot'); hover = null; } }
+    return;
+  }
+  lastSeen = now; lastLm = lm;
+  const pts = lm.map(p => vmap(p.x, p.y));
+  fxc.lineWidth = 2; fxc.strokeStyle = 'rgba(255,90,90,.85)'; fxc.shadowColor = '#ff1a30'; fxc.shadowBlur = 8; fxc.beginPath();
+  for (const [a, b] of BONES) { fxc.moveTo(pts[a][0], pts[a][1]); fxc.lineTo(pts[b][0], pts[b][1]); } fxc.stroke();
+  fxc.fillStyle = '#fff'; for (const [x, y] of pts) { fxc.beginPath(); fxc.arc(x, y, 3.2, 0, 7); fxc.fill(); }
+  const palm = Math.max(1e-3, Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y));
+  const gap = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / palm;
+  const pinch = gap < (pinchOn ? .55 : .33);
+  const tip = [(pts[4][0] + pts[8][0]) / 2, (pts[4][1] + pts[8][1]) / 2];
+  sm = sm ? [sm[0] + (tip[0] - sm[0]) * .55, sm[1] + (tip[1] - sm[1]) * .55] : tip;
+  cursor.style.display = 'block'; cursor.style.transform = `translate(${sm[0]}px,${sm[1]}px)`; cursor.classList.toggle('pinch', pinch);
+  if (!pinch) {
+    let over = null; for (let i = panels.length - 1; i >= 0; i--) { const r = panels[i].el.getBoundingClientRect(); if (sm[0] >= r.left - 12 && sm[0] <= r.right + 12 && sm[1] >= r.top - 12 && sm[1] <= r.bottom + 12) { over = panels[i]; break; } }
+    if (hover !== over) { hover && hover.el.classList.remove('hot'); over && over.el.classList.add('hot'); hover = over; }
+  }
+  if (pinch && !pinchOn) {
+    pinchOn = true; pinchStart = { t: now, x: sm[0], y: sm[1] };
+    if (hover) { held = hover; held.el.classList.remove('hot'); held.el.classList.add('grab'); held.el.style.zIndex = ++zTop; off = [sm[0] - held.x, sm[1] - held.y]; }
+  } else if (pinch && pinchOn && held) place(held, sm[0] - off[0], sm[1] - off[1]);
+  else if (!pinch && pinchOn) {
+    pinchOn = false; const was = held, ps = pinchStart; releaseHeld();
+    if (was && ps && now - ps.t < 350 && Math.hypot(sm[0] - ps.x, sm[1] - ps.y) < 40) toggleSize(was);
+  }
+}
+function releaseHeld() { if (held) { held.el.classList.remove('grab'); held = null; } }
+const feed = pts => handLogic(pts);   // used by the tests
+
+/* ---------------------------------------------------------------- voice */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, recMode = 'off', awaiting = 0, speaking = false;
+function startRec(mode) {
+  if (!SR) { if (mode === 'once') reply('This browser has no speech recognition. Type to me instead.'); return; }
+  stopRec(); recMode = mode; rec = new SR(); rec.lang = 'en-US'; rec.continuous = mode === 'wake'; rec.interimResults = false;
+  rec.onresult = ev => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) heard(ev.results[i][0].transcript.trim(), mode);
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { cfg.wake = false; recMode = 'off'; $('#bMic').classList.remove('on'); reply('Microphone access was blocked, so I cannot listen. You can type to me.'); } };
+  rec.onend = () => { if (mode === 'once') { $('#bMic').classList.remove('on'); if (S.state === 'listening') setState('idle'); } else if (cfg.wake && recMode === 'wake' && !speaking) setTimeout(() => cfg.wake && startRec('wake'), 300); };
+  try { rec.start(); if (mode === 'once') { setState('listening'); $('#bMic').classList.add('on'); } } catch (e) {}
+}
+function stopRec() { if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch (e) {} } recMode = 'off'; }
+function heard(text, mode) {
+  if (!text) return; const low = text.toLowerCase();
+  if (mode === 'once') { $('#bMic').classList.remove('on'); handleInput(text); return; }
+  const m = low.match(/\b(?:hey|hay|hi|okay|ok)[ ,]+(?:red|read|rad|ride)\b[ ,.!?]*(.*)/);
+  if (m) { const rest = text.slice(low.indexOf(m[1] || '\u0000')).trim(); if (m[1] && rest) handleInput(rest); else { awaiting = performance.now(); setState('listening'); } }
+  else if (awaiting && performance.now() - awaiting < 8000) { awaiting = 0; handleInput(text); }
+}
+let voice = null;
+function pickVoice() { const vs = speechSynthesis.getVoices(); voice = vs.find(v => /Daniel|Google UK English Male|Ryan|Arthur/i.test(v.name)) || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; }
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text) {
+  if (!cfg.voice || !('speechSynthesis' in window)) return Promise.resolve();
+  return new Promise(res => {
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[*_`#]/g, '')); if (voice) u.voice = voice; u.rate = 1.04; u.pitch = .88;
+    const wasWake = cfg.wake && recMode === 'wake'; if (wasWake) stopRec(); speaking = true; setState('speaking');
+    const done = () => { speaking = false; if (S.state === 'speaking') setState('idle'); if (wasWake && cfg.wake) startRec('wake'); res(); };
+    let fin = false; const once = () => { if (!fin) { fin = true; done(); } };
+    u.onend = once; u.onerror = once; setTimeout(once, 2000 + text.length * 95); speechSynthesis.speak(u);
+  });
+}
+function reply(text) { caption('red', text); return speak(text); }
+
+/* ---------------------------------------------------------------- brain */
+const history = [];
+const SYSTEM = 'You are Red, a calm, dry-witted holographic assistant with a British voice, like a friendly Jarvis. You live in a web page with a red hologram, the user\'s camera, hand tracking and floating pictures. The user is a teenager who builds games (Red Core by JDev Studio) and Minecraft stuff. Reply in one to three short spoken sentences, no markdown, no lists.';
+async function ask(text) {
+  if (!cfg.key) { return reply('I need an API key to chat. Tap Settings and paste your Anthropic key. Camera, hands and pictures work without one.'); }
+  setState('thinking'); history.push({ role: 'user', content: text }); while (history.length > 12) history.shift();
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: cfg.model, max_tokens: 400, system: SYSTEM, messages: history }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+    const out = (j.content || []).map(b => b.text || '').join('').trim() || 'I have nothing to say to that.';
+    history.push({ role: 'assistant', content: out }); setState('idle'); await reply(out);
+  } catch (e) { history.pop(); setState('idle'); await reply('I could not reach my brain: ' + String(e.message || e).slice(0, 120)); }
+}
+async function handleInput(text) {
+  text = text.trim(); if (!text) return; caption('you', text); const l = text.toLowerCase();
+  const has = re => re.test(l);
+  if (has(/\b(camera|webcam)\b.*\b(off|stop|close)\b|\b(stop|close|turn off)\b.*\b(camera|webcam)\b/)) { stopCamera(); return reply('Camera off.'); }
+  if (has(/\b(flip|switch)\b.*\bcamera\b/)) { const ok = await startCamera(true); return ok && reply('Switched.'); }
+  if (has(/\b(camera|webcam)\b/) && has(/\b(on|open|start|show|turn)\b/)) { const ok = await startCamera(); return ok && reply('Camera on.'); }
+  if (has(/\bhand(s)?\b.*\b(off|stop)\b|\b(stop|disable|turn off)\b.*\bhand/)) { await setHands(false); return reply('Hand control off.'); }
+  if (has(/\bhand(s)?\b/) && has(/\b(on|enable|start|control|tracking|use)\b/)) { const ok = await setHands(true); return ok && reply('Hand control on. Pinch a picture to pick it up.'); }
+  if (has(/\b(snapshot|selfie|take a (picture|photo)|photo of me)\b/)) { return snapshot() ? reply('Captured. It is floating in front of you.') : reply('Turn the camera on first.'); }
+  if (has(/\b(demo|test)\b.*\b(picture|image|photo)\b|\bdemo picture\b/)) { addPicture(demoPicture(), 'demo picture'); return reply('Here it is, in front of you.'); }
+  if (has(/\b(clear|close|remove|hide)\b.*\b(pictures?|images?|photos?|holograms?|everything)\b/)) { clearPictures(); return reply('Cleared.'); }
+  if (has(/\b(bigger|larger|zoom in|enlarge)\b/)) { const p = panels[panels.length - 1]; if (p) resizePanel(p, 1.4); return; }
+  if (has(/\b(smaller|shrink|zoom out)\b/)) { const p = panels[panels.length - 1]; if (p) resizePanel(p, 1 / 1.4); return; }
+  if (has(/\b(add|show|bring|open|load)\b.*\b(picture|image|photo)\b/)) return reply('Tap Add picture and choose one. Browsers will not let me open your files by voice. Or say demo picture.');
+  await ask(text);
+}
+
+/* ---------------------------------------------------------------- wiring */
+$('#bCam').onclick = () => (S.camOn ? (stopCamera(), 0) : startCamera());
+$('#bHand').onclick = () => setHands(!S.handsOn);
+$('#bAdd').onclick = () => $('#file').click();
+$('#bSnap').onclick = () => { if (!snapshot()) reply('Turn the camera on first.'); };
+$('#bDemo').onclick = () => { addPicture(demoPicture(), 'demo picture'); };
+$('#bClear').onclick = clearPictures;
+$('#bMic').onclick = () => { if (recMode === 'once') { stopRec(); $('#bMic').classList.remove('on'); setState('idle'); } else startRec('once'); };
+const send = () => { const v = $('#msg').value; $('#msg').value = ''; handleInput(v); };
+$('#bSend').onclick = send; $('#msg').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+$('#bSet').onclick = () => { $('#key').value = cfg.key; $('#model').value = cfg.model; $('#voiceOn').checked = cfg.voice; $('#wakeOn').checked = cfg.wake; $('#mirror').checked = cfg.mirror; $('#dlg').showModal(); };
+$('#setForm').addEventListener('submit', e => {
+  if (e.submitter && e.submitter.value === 'save') {
+    cfg.key = $('#key').value.trim(); cfg.model = $('#model').value.trim() || 'claude-sonnet-5-5'; cfg.voice = $('#voiceOn').checked; cfg.mirror = $('#mirror').checked; const w = $('#wakeOn').checked;
+    saveCfg(); video.style.transform = (cfg.mirror && S.facing === 'user') ? 'scaleX(-1)' : 'none';
+    if (w !== cfg.wake) { cfg.wake = w; saveCfg(); w ? startRec('wake') : stopRec(); }
+  }
+});
+$('#bWake').onclick = async () => {
+  $('#wake').classList.add('gone'); sizeOrb(); sizeFx(); S.booted = 0;
+  try { speechSynthesis.cancel(); } catch (e) {}
+  await reply(cfg.key ? 'Red online. How can I help?' : 'Red online. Open settings to add your key so I can chat. Meanwhile, try the camera and the hands.');
+  if (cfg.wake) startRec('wake');
+};
+let prev = performance.now();
+(function frame(now) { try { drawOrb(Math.max(0, Math.min(.05, (now - prev) / 1000))); } catch (e) {} prev = now; requestAnimationFrame(frame); })(prev);
+sizeOrb(); sizeFx(); setState('idle');
+window.__red = { S, panels, addPicture, feed, demoPicture, handLogic, setHands, startCamera, cfg, place, get held() { return held; } };
+})();
+</script>
+</body>
+</html>
